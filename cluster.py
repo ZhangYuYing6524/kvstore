@@ -16,24 +16,24 @@ class KVCluster:
         self.bus = MessageBus(self.node_names)
         self.fault = FaultProxy(self.bus)
 
-        # 2. 初始化3个KV节点，并启动主动过期线程
+        # 2. 初始化3个KV节点，默认使用A模块Clock时钟
         self.nodes = {}
         for name in self.node_names:
             self.nodes[name] = KVNode(name=name)
             self.nodes[name].start()
 
-        # 3. 初始化复制组件
+        # 3. 初始化复制组件，参数对齐C模块接口
         self.replicators = {}
-        # 主节点Leader：封装set/delete，写入后通过故障代理广播复制消息
+        # 主节点Leader：写入后通过故障代理广播复制消息
         self.replicators["node-0"] = Leader(
             node=self.nodes["node-0"],
-            bus=self._get_master_send_bus()  # 适配发送出口，走FaultProxy
+            outbox_queue=self._get_master_send_bus()
         )
         # 从节点Follower：从自己的输入队列收消息
         for name in ["node-1", "node-2"]:
             self.replicators[name] = Follower(
-                node=self.nodes[name],
-                bus=self._get_follower_recv_bus(name)  # 适配接收入口，走自己的队列
+                self.nodes[name],
+                self._get_follower_recv_bus(name)
             )
 
         # 线程控制
@@ -41,24 +41,39 @@ class KVCluster:
         self.worker_threads = {}
 
     def _get_master_send_bus(self):
-        """适配主节点发送：把消息通过FaultProxy广播给所有从节点"""
+        """适配主节点发送：消息经过 FaultProxy 再广播，支持故障注入"""
         class SenderAdapter:
             def __init__(self, fault_proxy, master_name):
                 self.fault = fault_proxy
                 self.master = master_name
+
             def put(self, msg):
                 self.fault.broadcast(self.master, msg)
+
         return SenderAdapter(self.fault, self.master_name)
 
     def _get_follower_recv_bus(self, node_name):
-        """适配从节点接收：从MessageBus的专属队列取消息"""
+        """适配从节点接收：超时返回空字典，避免Follower空指针崩溃"""
         class RecvAdapter:
             def __init__(self, bus, name):
                 self.bus = bus
                 self.name = name
+
             def get(self, timeout=0.1):
-                return self.bus.recv(self.name, timeout=timeout)
+                msg = self.bus.recv(self.name, timeout=timeout)
+                # 超时无消息返回空字典，兼容Follower的msg.get调用
+                return msg if msg is not None else {}
+
         return RecvAdapter(self.bus, node_name)
+
+    # ========== 时钟故障接口：对齐A模块Clock.skew ==========
+    def set_node_clock_skew(self, node_name: str, delta: float) -> None:
+        """给指定节点注入时钟偏移，delta为负表示时间回拨"""
+        self.nodes[node_name].clock.skew(delta)
+
+    def get_node_clock_now(self, node_name: str) -> float:
+        """获取指定节点当前时钟值，用于实验断言"""
+        return self.nodes[node_name].clock.now()
 
     def start(self):
         """启动集群所有线程"""
@@ -90,7 +105,7 @@ class KVCluster:
         print("🛑 集群已停止")
 
     def _node_loop(self, node_name: str):
-        """节点后台循环（复制消息由Follower自己的线程处理，这里留空扩展）"""
+        """节点后台循环（复制消息由Follower自己的线程处理）"""
         while self.running:
             time.sleep(0.1)
 
@@ -129,4 +144,15 @@ if __name__ == "__main__":
 
         print("\n📝 主节点写入 k1=hello")
         cluster.master_set("k1", "hello")
-        print("⏳ 等待")
+        print("⏳ 等待同步")
+        time.sleep(0.5)
+
+        master_val = cluster.master_get("k1")
+        node1_val = cluster.node_get("node-1", "k1")
+        node2_val = cluster.node_get("node-2", "k1")
+
+        print(f"🔍 主节点 k1：{master_val.value if master_val else None}")
+        print(f"🔍 从节点 node-1 k1：{node1_val.value if node1_val else None}")
+        print(f"🔍 从节点 node-2 k1：{node2_val.value if node2_val else None}")
+
+        cluster.stop()

@@ -1,4 +1,4 @@
-"""B 模块自测：淘汰顺序演示 + 故障 #3、#5 两个测试 + 真节点冒烟。
+"""自测：淘汰顺序演示 + 故障 #3、#5 两个测试 + 真节点冒烟。
 
 运行方式（仓库根目录或 tests/ 目录下均可）：
     python tests/test_b.py
@@ -61,7 +61,6 @@ class FakeNode:
 
 
 def demo_sequence():
-    """PPT 第 3 页素材：容量 3 的淘汰顺序实测，逐操作打印排名与淘汰结果。"""
     p = LRUPolicy(capacity=3)
     n = FakeNode(store=p)
     steps = [
@@ -148,4 +147,4 @@ if __name__ == "__main__":
     print("[通过] 故障 #5：迁移快照不完整也能按真实数据重建并返回淘汰名单")
     test_real_node_smoke()
     print()
-    print("全部自测通过。把上面的输出截图保存，就是 PPT 第 3 页的实测素材。")
+    print("全部自测通过。")

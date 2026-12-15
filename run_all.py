@@ -4,12 +4,12 @@ from cluster import KVCluster
 
 # ========== 1. 跑所有单元测试 ==========
 test_files = [
-    "tests/test_e.py",
-    # TODO：其他人的测试写完后依次加进来
-    # "tests/test_a.py",
+    "tests/test_a.py",      # A模块：节点、TTL、时钟、删除、快照
+    "tests/test_c.py",      # C模块：异步复制、乱序拒绝、删除同步
+    "tests/test_d.py",      # D模块：SingleFlight并发保护
+    "tests/test_e.py",      # E模块：故障原语底层验证
+    # TODO：B模块测试写完后补充
     # "tests/test_b.py",
-    # "tests/test_c.py",
-    # "tests/test_d.py",
 ]
 
 print("=" * 60)

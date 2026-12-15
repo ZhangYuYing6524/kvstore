@@ -1,6 +1,6 @@
-"""B 模块：LRU 淘汰（eviction）。位于 kvstore/ 包内，与 node.py / replication.py 并列。
+"""LRU 淘汰（eviction）。位于 kvstore/ 包内，与 node.py / replication.py 并列。
 
-接入方式（与 A 的 node.py 约定一致）：
+接入方式：
     from kvstore.eviction import LRUPolicy
 
     policy = LRUPolicy(capacity=1000)
